@@ -1,0 +1,56 @@
+name: streaming-iggy-poc
+
+services:
+  iggy-server:
+    image: apache/iggy:latest
+    container_name: iggy-server
+    restart: unless-stopped
+    environment:
+      IGGY_ROOT_USERNAME: admin
+      IGGY_ROOT_PASSWORD: admin
+      IGGY_HTTP_ADDRESS: 0.0.0.0:3000
+      IGGY_QUIC_ADDRESS: 0.0.0.0:8080
+      IGGY_TCP_ADDRESS: 0.0.0.0:8090
+      IGGY_WEBSOCKET_ADDRESS: 0.0.0.0:8092
+    cap_add:
+      - SYS_NICE
+    security_opt:
+      - seccomp:unconfined
+    ulimits:
+      memlock:
+        soft: -1
+        hard: -1
+    ports:
+      - "3000:3000"   # HTTP API (used by the Web UI)
+      - "8080:8080/udp"   # QUIC
+      - "8090:8090"   # TCP (primary client protocol, lowest overhead)
+      - "8092:8092"   # WebSocket
+    volumes:
+      - iggy-data:/local_data
+    networks:
+      - iggy
+
+  iggy-web-ui:
+    image: apache/iggy-web-ui:latest
+    container_name: iggy-web-ui
+    restart: unless-stopped
+    depends_on:
+      - iggy-server
+    environment:
+      # PUBLIC_IGGY_API_URL is consumed by the browser, so it must resolve from
+      # YOUR host, not the docker network. localhost works because iggy-server
+      # publishes 3000 to the host above.
+      PUBLIC_IGGY_API_URL: http://localhost:3000
+      PORT: 3050
+    ports:
+      - "3050:3050"
+    networks:
+      - iggy
+
+volumes:
+  iggy-data:
+    driver: local
+
+networks:
+  iggy:
+    name: iggy-network
